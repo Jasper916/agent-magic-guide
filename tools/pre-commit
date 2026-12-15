@@ -1,0 +1,14 @@
+#!/bin/sh
+# 提交前自动泄露扫描
+# 安装（在仓库根目录执行）:
+#   cp tools/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+# 卸载:
+#   rm .git/hooks/pre-commit
+
+set -e
+python tools/leak-scan.py . || {
+    echo ""
+    echo "提交被阻止：leak-scan 发现可疑内容。"
+    echo "确认无误可跳过：git commit --no-verify"
+    exit 1
+}

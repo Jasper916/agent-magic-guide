@@ -1,0 +1,86 @@
+# 客户端配置模板（Clash / Clash Verge Rev / FlClash / mihomo 内核）
+# 把 <占位符> 全部替换成真实值后导入。
+# 注意：不要给 hysteria2 节点加 up/down，否则触发 Brutal 越推越堵。
+
+mode: rule
+log-level: info
+ipv6: false
+
+dns:
+  enable: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  fallback:
+    - 1.1.1.1
+    - 8.8.8.8
+
+proxies:
+  - name: "<REGION>-自建"
+    type: hysteria2
+    server: <SERVER_IP>
+    port: 24443
+    password: "<PASSWORD>"
+    sni: www.bing.com
+    skip-cert-verify: true
+    obfs: salamander
+    obfs-password: "<OBFS_PASSWORD>"
+    alpn:
+      - h3
+
+  - name: "<REGION>-自建-443"
+    type: hysteria2
+    server: <SERVER_IP>
+    port: 443
+    password: "<PASSWORD>"
+    sni: www.bing.com
+    skip-cert-verify: true
+    obfs: salamander
+    obfs-password: "<OBFS_PASSWORD>"
+    alpn:
+      - h3
+
+  - name: "<REGION>-TCP443"
+    type: trojan
+    server: <SERVER_IP>
+    port: 443
+    password: "<PASSWORD>"
+    sni: www.bing.com
+    skip-cert-verify: true
+    udp: true
+
+proxy-groups:
+  - name: "默认出海"
+    type: select
+    proxies:
+      - "<REGION>-自建"
+      - "<REGION>-自建-443"
+      - "<REGION>-TCP443"
+      - DIRECT
+  - name: "固定出口"
+    type: select
+    proxies:
+      - "<REGION>-自建"
+      - "<REGION>-自建-443"
+      - "<REGION>-TCP443"
+  - name: "国内直连"
+    type: select
+    proxies:
+      - DIRECT
+      - "默认出海"
+
+rules:
+  - DOMAIN-SUFFIX,google.com,固定出口
+  - DOMAIN-SUFFIX,googleapis.com,固定出口
+  - DOMAIN-SUFFIX,gstatic.com,固定出口
+  - DOMAIN-SUFFIX,openai.com,固定出口
+  - DOMAIN-SUFFIX,chatgpt.com,固定出口
+  - DOMAIN-SUFFIX,anthropic.com,固定出口
+  - DOMAIN-SUFFIX,claude.ai,固定出口
+  - DOMAIN-SUFFIX,antigravity.google,固定出口
+  - DOMAIN-SUFFIX,recaptcha.net,固定出口
+  - GEOIP,CN,国内直连
+  - DOMAIN-SUFFIX,alipay.com,国内直连
+  - MATCH,默认出海

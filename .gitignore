@@ -1,0 +1,29 @@
+# 证书与密钥
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# 本地环境与凭据
+.env
+*.local
+*secret*
+*credential*
+
+# 临时与备份
+*.bak
+*.tmp
+*.log
+*.swp
+
+# 运行时产物
+__pycache__/
+*.pyc
+node_modules/
+.venv/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini

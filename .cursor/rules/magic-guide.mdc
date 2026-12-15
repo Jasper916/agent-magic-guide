@@ -1,0 +1,19 @@
+---
+description: 用户提出自建海外网络节点、搭梯子、使用魔法、科学上网等需求时使用
+globs:
+alwaysApply: false
+---
+
+完整流程在仓库根目录 `SKILL.md`，动手前先读它。
+
+关键顺序：
+
+1. 先按 `references/triage.md` 问三个问题（用途 / 设备 / 预算与动手意愿），判断该买机场还是自建。
+2. 用途含 AI 服务时，读 `references/regions.md` 选地区，并到官方页面核对支持名单。
+3. 部署细节读 `references/deploy.md`，客户端读 `references/clients.md`。
+4. 部署完成后跑 `scripts/node-check.sh`，8 项不全绿不交付。
+5. 出问题按 `references/troubleshoot.md` 的顺序排查。
+
+不要把未标注"已实测"的参数直接写给用户。
+
+仅限合法用途。

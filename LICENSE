@@ -1,0 +1,49 @@
+MIT License (for code) + CC BY-NC-SA 4.0 (for documentation)
+
+Copyright (c) 2026 agent-magic-guide contributors
+
+--------------------------------------------------------------------------------
+PART 1 — CODE: scripts/ , tools/ , and any other executable source files
+--------------------------------------------------------------------------------
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
+PART 2 — DOCUMENTATION: SKILL.md , README.md , references/ , AGENTS.md ,
+CLAUDE.md , .cursor/ , .github/
+--------------------------------------------------------------------------------
+
+Licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
+International License (CC BY-NC-SA 4.0).
+
+You are free to share and adapt the material for non-commercial purposes,
+provided you give appropriate credit and distribute your contributions under
+the same license. Commercial use is not permitted.
+
+Full license text: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+--------------------------------------------------------------------------------
+DISCLAIMER
+--------------------------------------------------------------------------------
+
+This project is provided for lawful cross-border work, academic research and
+technical study only. Users are responsible for complying with the laws and
+regulations of their jurisdiction and with the terms of service of any cloud
+provider they use. The authors do not provide, recommend or assist with any
+use intended to circumvent local regulations.
