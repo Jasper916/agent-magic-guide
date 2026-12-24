@@ -15,7 +15,8 @@
 # ⚠️ 本脚本由一台已验证的东京实例抽象而来，未在全新机器上完整回归。
 #    首次执行请逐段核对，或先在一台按小时计费的测试机上跑通。
 #
-# 部署内容: Hysteria2(UDP 24443) + Hysteria2(UDP 443) + Trojan/TCP443(sing-box)
+# 部署内容: Trojan TCP443(主力) + VLESS+Vision TCP8443(第二入口, sing-box) + Hysteria2 UDP443(辅助)
+# 幂等: 已有配置先备份到 /root/node-backup-<时间戳>/，已有证书复用不重签（重签会让客户端全断）
 set -euo pipefail
 
 PUBLIC_IP="${1:?用法: bash deploy.sh <PUBLIC_IP> [NODE_PREFIX]}"
@@ -23,6 +24,7 @@ PREFIX="${2:-NODE}"
 HY_PASSWORD="${HY_PASSWORD:-}"
 TROJAN_PASSWORD="${TROJAN_PASSWORD:-}"
 OBFS_PASSWORD="${OBFS_PASSWORD:-}"
+VLESS_UUID="${VLESS_UUID:-}"
 HY_VERSION="v2.14.0"
 SB_VERSION="1.14.8"
 SNI="www.bing.com"
@@ -41,6 +43,8 @@ fi
 [[ -n "$HY_PASSWORD" ]] || HY_PASSWORD=$(openssl rand -hex 16)
 [[ -n "$TROJAN_PASSWORD" ]] || TROJAN_PASSWORD=$(openssl rand -hex 16)
 [[ -n "$OBFS_PASSWORD" ]] || OBFS_PASSWORD=$(openssl rand -hex 16)
+[[ -n "$VLESS_UUID" ]] || VLESS_UUID=$(cat /proc/sys/kernel/random/uuid)
+[[ "$VLESS_UUID" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "VLESS_UUID 格式不合规"; exit 1; }
 # 字符集限制：密码要拼进 YAML/JSON，限制为安全字符防坏配置与注入
 for _pw in "$HY_PASSWORD" "$TROJAN_PASSWORD" "$OBFS_PASSWORD"; do
   [[ "$_pw" =~ ^[A-Za-z0-9._~+/@-]{12,128}$ ]] || {
@@ -60,17 +64,28 @@ CC=$(sysctl -n net.ipv4.tcp_congestion_control)
 echo "    拥塞控制: ${CC}"
 [[ "$CC" == "bbr" ]] || echo "    WARN: BBR 未生效，检查 lsmod | grep bbr"
 
-echo "==> 3/9 用户与目录"
+echo "==> 3/9 备份已有配置 + 用户与目录"
+if [[ -f /etc/sing-box/config.json || -f /etc/hysteria/config.yaml ]]; then
+  BK="/root/node-backup-$(date +%Y%m%d%H%M%S)"; mkdir -p "$BK"
+  cp -a /etc/sing-box /etc/hysteria "$BK/" 2>/dev/null || true
+  echo "    已有配置已备份到 $BK（回滚: 拷回覆盖后 systemctl restart hysteria-server sing-box-trojan）"
+fi
 id hysteria >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin hysteria
+id singbox  >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin singbox
 mkdir -p /etc/hysteria /etc/sing-box
-usermod -d /etc/hysteria -s /usr/sbin/nologin hysteria
+chown hysteria:hysteria /etc/hysteria
+chown singbox:singbox /etc/sing-box
 
 echo "==> 4/9 自签证书 (CN=$SNI)"
-openssl ecparam -genkey -name prime256v1 -out /etc/hysteria/key.pem
-openssl req -new -x509 -days 3650 -key /etc/hysteria/key.pem \
-  -out /etc/hysteria/cert.pem -subj "/CN=${SNI}"
+if [[ -f /etc/hysteria/key.pem && -f /etc/hysteria/cert.pem ]]; then
+  echo "    已有证书，复用不重签（重签会让现有客户端全断）"
+else
+  openssl ecparam -genkey -name prime256v1 -out /etc/hysteria/key.pem
+  openssl req -new -x509 -days 3650 -key /etc/hysteria/key.pem \
+    -out /etc/hysteria/cert.pem -subj "/CN=${SNI}"
+fi
 # 两服务各一份私钥副本、各自属主、各自 600，不共用靠放宽权限
-install -o root -g root -m 600 /etc/hysteria/key.pem /etc/sing-box/key.pem
+install -o singbox -g singbox -m 600 /etc/hysteria/key.pem /etc/sing-box/key.pem
 install -m 644 /etc/hysteria/cert.pem /etc/sing-box/cert.pem
 chown hysteria:hysteria /etc/hysteria/key.pem /etc/hysteria/cert.pem
 chmod 600 /etc/hysteria/key.pem
@@ -124,34 +139,33 @@ obfs:
 ignoreClientBandwidth: true
 EOF
 }
-write_hy_config 24443 /etc/hysteria/config.yaml
-write_hy_config 443   /etc/hysteria/config-443.yaml
+write_hy_config 443 /etc/hysteria/config.yaml
 
-echo "==> 6/9 systemd: hysteria ×2"
+echo "==> 6/9 systemd: hysteria（UDP443 辅助口）"
 cat > /etc/systemd/system/hysteria-server.service <<'EOF'
 [Unit]
-Description=Hysteria Server (UDP 24443)
+Description=Hysteria Server (UDP 443)
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=simple
 ExecStart=/usr/local/bin/hysteria server --config /etc/hysteria/config.yaml
-WorkingDirectory=~
+WorkingDirectory=/etc/hysteria
 User=hysteria
 Group=hysteria
 Environment=HYSTERIA_LOG_LEVEL=info
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
-AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
 NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadOnlyPaths=/etc/hysteria
 
 [Install]
 WantedBy=multi-user.target
 EOF
-sed 's#config.yaml#config-443.yaml#; s#UDP 24443#UDP 443#' \
-  /etc/systemd/system/hysteria-server.service \
-  > /etc/systemd/system/hysteria-server-443.service
-
 echo "==> 7/9 安装 sing-box $SB_VERSION"
 if [[ ! -x /usr/local/bin/sing-box ]]; then
   case "$(uname -m)" in
@@ -187,6 +201,19 @@ cat > /etc/sing-box/config.json <<EOF
         "key_path": "/etc/sing-box/key.pem"
       },
       "multiplex": { "enabled": true, "padding": true }
+    },
+    {
+      "type": "vless",
+      "tag": "vless-tls",
+      "listen": "::",
+      "listen_port": 8443,
+      "users": [{ "uuid": "${VLESS_UUID}", "flow": "xtls-rprx-vision" }],
+      "tls": {
+        "enabled": true,
+        "server_name": "${SNI}",
+        "certificate_path": "/etc/sing-box/cert.pem",
+        "key_path": "/etc/sing-box/key.pem"
+      }
     }
   ],
   "outbounds": [{ "type": "direct", "tag": "direct" }]
@@ -195,13 +222,23 @@ EOF
 
 cat > /etc/systemd/system/sing-box-trojan.service <<'EOF'
 [Unit]
-Description=sing-box Trojan (TCP 443)
+Description=sing-box Trojan+VLESS (TCP 443/8443)
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=simple
 ExecStart=/usr/local/bin/sing-box run -c /etc/sing-box/config.json
+WorkingDirectory=/etc/sing-box
+User=singbox
+Group=singbox
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadOnlyPaths=/etc/sing-box
 Restart=on-failure
 RestartSec=3
 LimitNOFILE=1000000
@@ -213,14 +250,15 @@ EOF
 echo "==> 8/9 启动"
 systemctl daemon-reload
 systemctl disable --now sing-box 2>/dev/null || true
-systemctl enable --now hysteria-server hysteria-server-443 sing-box-trojan
+systemctl enable --now hysteria-server sing-box-trojan
+systemctl restart hysteria-server sing-box-trojan
 sleep 3
 
-for s in hysteria-server hysteria-server-443 sing-box-trojan; do
+for s in hysteria-server sing-box-trojan; do
   printf "    %-24s %s\n" "$s" "$(systemctl is-active "$s")"
 done
 echo "    监听:"
-ss -tulnp | grep -E ':(443|24443)[[:space:]]' || true
+ss -tulnp | grep -E ':(443|8443)[[:space:]]' || true
 
 echo "==> 9/9 完成"
 # 凭据只落盘 600 文件，终端不回显明文
@@ -229,6 +267,7 @@ cat > /root/node-credentials.txt <<CRED
 服务器 IP        : ${PUBLIC_IP}
 Hysteria2 密码   : ${HY_PASSWORD}
 Trojan 密码      : ${TROJAN_PASSWORD}
+VLESS UUID       : ${VLESS_UUID}
 混淆密码         : ${OBFS_PASSWORD}
 SNI              : ${SNI}
 CRED
@@ -240,12 +279,12 @@ SNI       : ${SNI}
 凭据已写入 /root/node-credentials.txt（600），请妥善保管、勿外传，终端不回显明文。
 
 节点清单（客户端）:
-  ${PREFIX}-自建      hysteria2  udp/${PUBLIC_IP}:24443
-  ${PREFIX}-自建-443  hysteria2  udp/${PUBLIC_IP}:443
-  ${PREFIX}-TCP443    trojan     tcp/${PUBLIC_IP}:443
+  ${PREFIX}-TCP443    trojan     tcp/${PUBLIC_IP}:443   (主力)
+  ${PREFIX}-VLESS8443 vless      tcp/${PUBLIC_IP}:8443  (第二入口)
+  ${PREFIX}-自建-443  hysteria2  udp/${PUBLIC_IP}:443   (辅助)
 
 ⚠️ 还差一步: 到云控制台防火墙放行
-   TCP 22 / TCP 443 / UDP 443 / UDP 24443 / ICMP
+   TCP 22 / TCP 443 / TCP 8443 / UDP 443 / ICMP
    （另装订阅服务时再加 TCP 80）
 
 ⚠️ 客户端注意: skip-cert-verify 必须为 true；不要填 up/down 带宽。
