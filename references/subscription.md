@@ -41,11 +41,12 @@ def render_yaml():
     return f"""mode: rule
 log-level: info
 proxies:
-  - {{name: "JP-自建", type: hysteria2, server: <SERVER_IP>, port: 24443, password: "<PASSWORD>", sni: www.bing.com, skip-cert-verify: true, obfs: salamander, obfs-password: "<OBFS_PASSWORD>", alpn: [h3]}}
-  - {{name: "JP-自建-443", type: hysteria2, server: <SERVER_IP>, port: 443, password: "<PASSWORD>", sni: www.bing.com, skip-cert-verify: true, obfs: salamander, obfs-password: "<OBFS_PASSWORD>", alpn: [h3]}}
-  - {{name: "JP-TCP443", type: trojan, server: <SERVER_IP>, port: 443, password: "<PASSWORD>", sni: www.bing.com, skip-cert-verify: true, udp: true}}
+  - {{name: "JP-TCP443", type: trojan, server: <SERVER_IP>, port: 443, password: "<TROJAN_PASSWORD>", sni: www.bing.com, skip-cert-verify: true, udp: true}}
+  - {{name: "JP-VLESS8443", type: vless, server: <SERVER_IP>, port: 8443, uuid: "<VLESS_UUID>", flow: xtls-rprx-vision, tls: true, servername: www.bing.com, skip-cert-verify: true, network: tcp, udp: true}}
+  - {{name: "JP-自建-443", type: hysteria2, server: <SERVER_IP>, port: 443, password: "<HY_PASSWORD>", sni: www.bing.com, skip-cert-verify: true, obfs: salamander, obfs-password: "<OBFS_PASSWORD>", alpn: [h3]}}
 proxy-groups:
-  - {{name: "默认出海", type: select, proxies: [JP-自建, JP-自建-443, JP-TCP443, DIRECT]}}
+  - {{name: "移动自动", type: fallback, url: https://www.gstatic.com/generate_204, interval: 300, proxies: [JP-TCP443, JP-VLESS8443, JP-自建-443]}}
+  - {{name: "默认出海", type: select, proxies: [移动自动, JP-TCP443, JP-VLESS8443, JP-自建-443, DIRECT]}}
   - {{name: "国内直连", type: select, proxies: [DIRECT, 默认出海]}}
 rules:
   - GEOIP,CN,国内直连

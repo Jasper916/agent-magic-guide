@@ -98,4 +98,12 @@ warp=off
 - **不要同时开系统代理和 TUN**，会互相干扰，二选一。
 - **不要给 Hysteria2 填 up/down 带宽**，会触发 Brutal 越推越堵（详见 troubleshoot）。
 - **公司电脑**有终端安全软件时优先系统代理，TUN 模式容易被拦截。
-- **iOS 用 Shadowrocket** 需外区 Apple ID 购买，导入 `hysteria2://` 或 `trojan://` 链接即可。
+- **iOS 用 Shadowrocket** 需外区 Apple ID 购买，导入分享链接即可，拼装格式（密码/UUID 先 URL 编码，节点名 `#` 后）：
+
+  ```
+  trojan://<TROJAN_PASSWORD>@<SERVER_IP>:443?sni=www.bing.com&allowInsecure=1#<地区>-TCP443
+  vless://<VLESS_UUID>@<SERVER_IP>:8443?encryption=none&flow=xtls-rprx-vision&security=tls&sni=www.bing.com&allowInsecure=1&type=tcp#<地区>-VLESS8443
+  hysteria2://<HY_PASSWORD>@<SERVER_IP>:443?sni=www.bing.com&insecure=1&obfs=salamander&obfs-password=<OBFS_PASSWORD>#<地区>-自建-443
+  ```
+
+  分享链接含明文凭据，只发给自己设备，不要发群聊/公开渠道。

@@ -9,7 +9,7 @@ bad(){ printf "  \033[31mFAIL\033[0m %s\n" "$1"; }
 warn(){ printf "  \033[33mWARN\033[0m %s\n" "$1"; }
 
 echo "== 1. 服务状态 =="
-for s in hysteria-server hysteria-server-443 sing-box-trojan; do
+for s in hysteria-server sing-box-trojan; do
   case "$(systemctl is-active "$s" 2>/dev/null)" in
     active) ok "$s";;
     *) bad "$s ($(systemctl is-active "$s" 2>/dev/null))";;
@@ -19,7 +19,7 @@ done
 
 echo "== 2. 监听端口 =="
 LISTEN=$(ss -tulnp 2>/dev/null)
-for want in "udp 24443" "udp 443" "tcp 443"; do
+for want in "tcp 443" "tcp 8443" "udp 443"; do
   set -- $want
   if echo "$LISTEN" | grep -qE "^$1.*:$2[[:space:]]"; then ok "$1/$2 监听中"; else bad "$1/$2 未监听"; fi
 done
@@ -50,4 +50,4 @@ if [[ -n "$TOKEN" ]]; then
 fi
 
 echo "== 8. 近期错误日志 =="
-journalctl -u hysteria-server -u hysteria-server-443 -u sing-box-trojan --since "10 min ago" -p err --no-pager 2>/dev/null | tail -n 10 || true
+journalctl -u hysteria-server -u sing-box-trojan --since "10 min ago" -p err --no-pager 2>/dev/null | tail -n 10 || true

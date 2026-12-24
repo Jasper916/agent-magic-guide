@@ -33,17 +33,15 @@
 
 ## 四、买完立即执行的验证（复制即用）
 
-在本地终端执行，注意 `curl` 要直连不要走代理：
+分两处执行，别混：延迟和 SSH 在本地测；**目标服务连通性必须在服务器上测**（测的是服务器出口 IP 是否被风控，本地 curl 测到的是你自己的出口，判定不了）。
 
 ```bash
-# 1. 延迟（Windows 用 ping，macOS/Linux 同）
-ping -c 4 <SERVER_IP>
+# 本地终端（Windows ping 不带 -c；macOS/Linux 用 ping -c 4）
+ping <SERVER_IP>
+ssh -o ConnectTimeout=5 <专用用户>@<SERVER_IP> "echo ok"
 
-# 2. 目标服务连通性（用 --resolve 直连，避免本地代理干扰）
-curl -o /dev/null -w "%{http_code}\n" https://chatgpt.com
-
-# 3. SSH 可达
-ssh -o ConnectTimeout=5 root@<SERVER_IP> "echo ok"
+# 登录服务器后执行（--noproxy 确保不走任何代理）
+curl --noproxy '*' -o /dev/null -w "%{http_code}\n" https://chatgpt.com
 ```
 
 三项都过再付部署时间；`chatgpt` 返回 403 就换地区，别浪费时间调配置。

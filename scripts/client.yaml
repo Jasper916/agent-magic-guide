@@ -18,23 +18,32 @@ dns:
     - 8.8.8.8
 
 proxies:
-  - name: "<REGION>-自建"
-    type: hysteria2
+  - name: "<REGION>-TCP443"
+    type: trojan
     server: <SERVER_IP>
-    port: 24443
-    password: "<PASSWORD>"
+    port: 443
+    password: "<TROJAN_PASSWORD>"
     sni: www.bing.com
     skip-cert-verify: true
-    obfs: salamander
-    obfs-password: "<OBFS_PASSWORD>"
-    alpn:
-      - h3
+    udp: true
+
+  - name: "<REGION>-VLESS8443"
+    type: vless
+    server: <SERVER_IP>
+    port: 8443
+    uuid: "<VLESS_UUID>"
+    flow: xtls-rprx-vision
+    tls: true
+    servername: www.bing.com
+    skip-cert-verify: true
+    network: tcp
+    udp: true
 
   - name: "<REGION>-自建-443"
     type: hysteria2
     server: <SERVER_IP>
     port: 443
-    password: "<PASSWORD>"
+    password: "<HY_PASSWORD>"
     sni: www.bing.com
     skip-cert-verify: true
     obfs: salamander
@@ -42,29 +51,30 @@ proxies:
     alpn:
       - h3
 
-  - name: "<REGION>-TCP443"
-    type: trojan
-    server: <SERVER_IP>
-    port: 443
-    password: "<PASSWORD>"
-    sni: www.bing.com
-    skip-cert-verify: true
-    udp: true
-
 proxy-groups:
+  # fallback：按顺序自动切换，TCP 双入口在前（移动网络 UDP 数据面近乎不可用）
+  - name: "移动自动"
+    type: fallback
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - "<REGION>-TCP443"
+      - "<REGION>-VLESS8443"
+      - "<REGION>-自建-443"
   - name: "默认出海"
     type: select
     proxies:
-      - "<REGION>-自建"
-      - "<REGION>-自建-443"
+      - "移动自动"
       - "<REGION>-TCP443"
+      - "<REGION>-VLESS8443"
+      - "<REGION>-自建-443"
       - DIRECT
   - name: "固定出口"
     type: select
     proxies:
-      - "<REGION>-自建"
-      - "<REGION>-自建-443"
       - "<REGION>-TCP443"
+      - "<REGION>-VLESS8443"
+      - "<REGION>-自建-443"
   - name: "国内直连"
     type: select
     proxies:

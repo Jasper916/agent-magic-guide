@@ -1,6 +1,6 @@
 ---
 name: agent-magic-guide
-description: Agent 魔法指引手册——从零帮用户搭建自有海外代理节点（VPS + Hysteria2/Trojan 双协议），并完成客户端接入、验收与排障。当用户表达"我想使用魔法""我要搭个梯子""我要自建节点""科学上网""翻墙""自己搭机场""买 VPS 搭代理""机场太贵/跑路了""节点被限速/被封""ChatGPT 连不上或注册不了"等意图时使用。必须先分诊用途再给方案：只注册账号、或只浏览无需登录的网站/流媒体时，应如实建议买机场，不要为了卖方案而劝人自建。
+description: 自建海外网络节点操作手册——从需求分诊到 VPS 部署（Trojan/VLESS/Hysteria2 三入口）、客户端接入、验收、排障与长期运维，面向合法的跨境办公、学术研究与技术学习。当用户表达自建节点、买 VPS 搭代理、节点被限速、ChatGPT 连不上等意图时使用（口语触发词仅为匹配用户表述：我想使用魔法、我要搭个梯子、科学上网、翻墙、自己搭机场、机场太贵/跑路了）。必须先分诊用途再给方案：只注册账号、或只浏览无需登录的网站/流媒体时，应如实建议买机场，不要为了卖方案而劝人自建。
 ---
 
 # Agent 魔法指引手册
@@ -78,7 +78,7 @@ description: Agent 魔法指引手册——从零帮用户搭建自有海外代�
 
 ### 第 7 步 · 交付
 
-给用户一份节点信息卡（脱敏展示）、日常启动方式、续费提醒日期、安全待办清单（改密钥登录、轮换密码、观察流量）。
+给用户一份节点信息卡（脱敏展示）、日常启动方式、续费提醒日期、安全待办清单（改密钥登录、轮换密码、观察流量）。长期运维读 `references/operations.md`；Tailscale 中继绕远路读 `references/derp.md`。
 
 多人共享场景读 `references/subscription.md`，讲清 2–3 人边界和订阅泄露风险。
 
@@ -93,6 +93,8 @@ description: Agent 魔法指引手册——从零帮用户搭建自有海外代�
 | `references/clients.md` | 第 4 步 |
 | `references/troubleshoot.md` | 第 6 步 |
 | `references/subscription.md` | 多人共享或订阅相关 |
+| `references/operations.md` | 运维闭环：监控/升级/轮换/备份/到期/卸载 |
+| `references/derp.md` | Tailscale 自建 DERP 中继（中继绕远路时） |
 | `scripts/deploy.sh` | 第 3 步可选加速器（未回归，须核对） |
 | `scripts/node-check.sh` | 第 3 步末尾自检 |
 | `scripts/client.yaml` | 生成客户端配置模板 |
