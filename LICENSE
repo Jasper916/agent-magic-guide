@@ -1,10 +1,6 @@
-MIT License (for code) + CC BY-NC-SA 4.0 (for documentation)
+MIT License (code: scripts/, tools/, and other executable source files)
 
 Copyright (c) 2026 agent-magic-guide contributors
-
---------------------------------------------------------------------------------
-PART 1 — CODE: scripts/ , tools/ , and any other executable source files
---------------------------------------------------------------------------------
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -24,26 +20,5 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
---------------------------------------------------------------------------------
-PART 2 — DOCUMENTATION: SKILL.md , README.md , references/ , AGENTS.md ,
-CLAUDE.md , .cursor/ , .github/
---------------------------------------------------------------------------------
 
-Licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
-International License (CC BY-NC-SA 4.0).
-
-You are free to share and adapt the material for non-commercial purposes,
-provided you give appropriate credit and distribute your contributions under
-the same license. Commercial use is not permitted.
-
-Full license text: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
-
---------------------------------------------------------------------------------
-DISCLAIMER
---------------------------------------------------------------------------------
-
-This project is provided for lawful cross-border work, academic research and
-technical study only. Users are responsible for complying with the laws and
-regulations of their jurisdiction and with the terms of service of any cloud
-provider they use. The authors do not provide, recommend or assist with any
-use intended to circumvent local regulations.
+Documentation is licensed separately; see LICENSE-docs.
