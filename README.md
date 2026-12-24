@@ -95,7 +95,7 @@ flowchart LR
     A -.Tailscale 中继.-> D
 ```
 
-设计取向：**TCP 双入口为主力**（移动网络 UDP 数据面实测近乎不可用）、服务全部降权沙箱运行、凭据三协议独立、写操作先确认先备份。姊妹项目 agent-bridge（云端 Agent 经 Tailscale+SSH 受控操作本地电脑，发布准备中，链接待补）解决 Agent 的手脚与权限边界，本仓库解决网络出口与中继。
+设计取向：**TCP 双入口为主力**（移动网络 UDP 数据面实测近乎不可用）、服务全部降权沙箱运行、凭据三协议独立、写操作先确认先备份。[agent-bridge](https://github.com/Jasper916/agent-bridge)（云端 Agent 经 Tailscale+SSH 受控操作本地电脑）解决 Agent 的手脚与权限边界，本仓库解决网络出口与中继。
 
 ## 实测数据（注明条件，不夸大）
 
