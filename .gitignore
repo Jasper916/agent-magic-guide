@@ -27,3 +27,11 @@ node_modules/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 填了真实值的本地配置与节点信息（绝不入库）
+*.local.yaml
+*.local.yml
+*.local.json
+node-card*
+subscription*.yaml
+client-*.yaml

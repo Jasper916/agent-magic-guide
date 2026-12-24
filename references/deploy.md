@@ -15,7 +15,7 @@ UDP 443 与 TCP 443 可以共存，不冲突。三个服务互相独立，任一
 ## 一、前置信息（先收集齐）
 
 - 公网 IP：`<SERVER_IP>`
-- root 密码或密钥
+- SSH 密钥（不要把 root 密码发给任何 Agent 或第三方；远程代部署用专用可撤销用户 + 密钥，见 SKILL.md 第 3 步）
 - 腾讯云控制台账号（要改防火墙）
 - 服务器到期日（写进交付卡）
 
@@ -91,23 +91,28 @@ openssl ecparam -genkey -name prime256v1 -out /etc/hysteria/key.pem
 openssl req -new -x509 -days 3650 \
   -key /etc/hysteria/key.pem -out /etc/hysteria/cert.pem \
   -subj "/CN=www.bing.com"
-cp /etc/hysteria/cert.pem /etc/hysteria/key.pem /etc/sing-box/
-chown -R hysteria:hysteria /etc/hysteria
-chmod 644 /etc/hysteria/cert.pem /etc/hysteria/key.pem
-chmod 644 /etc/sing-box/cert.pem
-chmod 600 /etc/sing-box/key.pem
+# 两个服务各一份私钥副本、各自属主、各自 600，不共用一份靠放宽权限
+install -o hysteria -g hysteria -m 600 /etc/hysteria/key.pem /etc/hysteria/key.pem.tmp && mv /etc/hysteria/key.pem.tmp /etc/hysteria/key.pem
+install -o root -g root -m 600 /etc/hysteria/key.pem /etc/sing-box/key.pem
+install -m 644 /etc/hysteria/cert.pem /etc/sing-box/cert.pem
+chown hysteria:hysteria /etc/hysteria/cert.pem
+chmod 644 /etc/hysteria/cert.pem
 ```
 
-**两个服务共用同一份证书文件**，属主要让两边都能读：hysteria 侧归 hysteria 用户，sing-box 侧用 root 读。
+**私钥一律 600**（排障表同此口径）：`key.pem` 任何本地用户可读等于私钥公开。证书 `cert.pem` 是公开信息，644 无妨。
 
 ## 七、安装 Hysteria2
 
+固定版本 + 官方 sha256 校验，校验不过不要执行（本手册验证版本 v2.14.0）：
+
 ```bash
-bash <(curl -fsSL https://get.hy2.sh/)
-# 或手动固定版本（本手册验证版本 v2.14.0）
-# curl -Lo /usr/local/bin/hysteria https://github.com/apernet/hysteria/releases/download/app/v2.14.0/hysteria-linux-amd64
-# chmod +x /usr/local/bin/hysteria
+HY_VERSION=v2.14.0
+curl -fsSLo /tmp/hysteria "https://github.com/apernet/hysteria/releases/download/app/${HY_VERSION}/hysteria-linux-amd64"
+echo "fc25edff9948708cb00a4ff01f3bccde677660aca050133bb1ad46c6860362d2  /tmp/hysteria" | sha256sum -c -
+install -m 755 /tmp/hysteria /usr/local/bin/hysteria
 ```
+
+> ⚠️ 不要用 `bash <(curl -fsSL https://get.hy2.sh/)` 这类下载即执行写法：脚本内容在传输中被篡改或上游被攻陷时，你的 root 权限直接交出去，且无从审计执行了什么。ARM 机器换 `hysteria-linux-arm64`，校验值取官方 release 的 `hashes.txt` 对应行。
 
 写主配置 `/etc/hysteria/config.yaml`（UDP 24443）：
 
@@ -173,11 +178,17 @@ WantedBy=multi-user.target
 
 ## 九、安装 sing-box（Trojan / TCP 443）
 
+固定版本 + sha256 校验（本手册验证版本 v1.14.8，校验值为官方 release 资产实测）：
+
 ```bash
-curl -Lo /usr/local/bin/sing-box https://github.com/SagerNet/sing-box/releases/download/v1.14.8/sing-box-1.14.8-linux-amd64.tar.gz
-# 解压后把 sing-box 二进制放到 /usr/local/bin/ 并 chmod +x
-# 本手册验证版本 v1.14.8
+SB_VERSION=1.14.8
+curl -fsSLo /tmp/sb.tar.gz "https://github.com/SagerNet/sing-box/releases/download/v${SB_VERSION}/sing-box-${SB_VERSION}-linux-amd64.tar.gz"
+echo "6e8f1df4be5a483351e55a2e6ab24e21b7a2c804d2d787a7899c7a969ee9f9b7  /tmp/sb.tar.gz" | sha256sum -c -
+tar xzf /tmp/sb.tar.gz -C /tmp
+install -m 755 /tmp/sing-box-*/sing-box /usr/local/bin/sing-box
 ```
+
+ARM 机器换 `linux-arm64` 包，sha256 校验值 `26f6c5b2d0b5aa6d7397e55dfe594bdcd4cdb2a40e196bbe01c2acacd111fd70`。
 
 `/etc/sing-box/config.json`：
 
@@ -244,7 +255,7 @@ ss -tulnp | grep -E ':(443|24443)\s'
 
 ## 十一、密码策略
 
-本手册的东京实例是 Hysteria2 与 Trojan **共用同一个密码**。对外分发或多人使用时建议分开：
+**两个协议用两个独立密码**（`scripts/deploy.sh` 默认即如此）：一处泄露不连带另一处，轮换也互不影响。不要共用同一密码。
 
 ```bash
 # 生成两个随机密码

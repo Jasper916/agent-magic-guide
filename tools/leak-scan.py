@@ -67,23 +67,23 @@ def scan_file(path: str):
             continue  # 注释行降低噪音
         for ip in RE_IPV4.findall(line):
             if not ip_allowed(ip):
-                problems.append((path, lineno, f"疑似真实公网 IP: {ip}"))
+                problems.append((path, lineno, "疑似真实公网 IP（值已隐藏）"))
         if RE_PRIVKEY.search(line):
             problems.append((path, lineno, "私钥内容"))
         m = RE_PASSWORD.search(line)
         if m and not is_placeholder(m.group(1)):
-            problems.append((path, lineno, f"疑似明文密码: {m.group(1)[:12]}"))
+            problems.append((path, lineno, "疑似明文密码（值已隐藏）"))
         for email in RE_EMAIL.findall(line):
             if not any(a in email.lower() for a in EMAIL_ALLOW):
-                problems.append((path, lineno, f"疑似真实邮箱: {email}"))
+                problems.append((path, lineno, "疑似真实邮箱（值已隐藏）"))
         for phone in RE_PHONE.findall(line):
-            problems.append((path, lineno, f"疑似手机号: {phone}"))
+            problems.append((path, lineno, "疑似手机号（值已隐藏）"))
         if RE_TOKEN.search(line):
             problems.append((path, lineno, "疑似访问令牌"))
-        if "PRIVATE KEY" not in line and "://" not in line and "http" not in line.lower():
+        if "PRIVATE KEY" not in line and "://" not in line and "http" not in line.lower() and "sha256" not in line.lower():  # 校验和不是凭据
             for b64 in RE_B64.findall(line):
                 if not is_placeholder(b64) and not b64.isalpha():
-                    problems.append((path, lineno, f"疑似密钥/凭据串: {b64[:16]}..."))
+                    problems.append((path, lineno, "疑似密钥/凭据串（值已隐藏）"))
     return problems
 
 

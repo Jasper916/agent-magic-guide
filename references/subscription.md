@@ -22,14 +22,16 @@ traffic.timer（每 5 分钟）
 
 ## 三、最小可用骨架
 
+> ⚠️ **先说风险再给骨架**：下面骨架默认明文 HTTP 80，订阅内容（含节点密码）明文传输，路径被扫到或同 Wi-Fi 抓包一次即永久泄露。骨架只适合快速验证；长期用至少做第四节加固第 1 项，有域名直接上 HTTPS。Token 至少 `openssl rand -hex 16`（128 位），不要用更短的。
+
 `/opt/sub/server.py`（关键结构，完整实现需补流量读取与模板）：
 
 ```python
 import http.server, datetime, json, pathlib
 
-PORT, TOKEN = 80, "<RANDOM_TOKEN>"       # token 用 openssl rand -hex 8 生成
+PORT, TOKEN = 80, "<RANDOM_TOKEN>"       # token 用 openssl rand -hex 16 生成（至少 128 位）
 TOTAL = 1024 * 1024 ** 3                  # 1 TB
-EXPIRE_AT = datetime.datetime(2027, 1, 14, 0, 0, 0)
+EXPIRE_AT = datetime.datetime(<EXPIRE_YEAR>, <EXPIRE_MONTH>, <EXPIRE_DAY>, 0, 0, 0)  # 改成你的服务器到期日
 STATE = pathlib.Path("/opt/sub/traffic.json")
 
 def used_bytes():
@@ -70,9 +72,11 @@ http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
 
 systemd 单元：`ExecStart=/usr/bin/python3 /opt/sub/server.py`，`Restart=always`。
 
+**不要以 root 绑 80 端口**：建专用系统用户 `subserver`（nologin），单元里加 `User=subserver` + `AmbientCapabilities=CAP_NET_BIND_SERVICE` + `NoNewPrivileges=true`，状态文件目录属主给该用户；或服务改绑高端口（如 8080）由反代转发。root 裸跑一个对公网的 HTTP 服务，骨架代码一旦有漏洞就是整机沦陷。
+
 ## 四、三处安全加固（至少做第一项）
 
-1. **Token 定期更换**：`openssl rand -hex 8` 生成新 token，改 `server.py` 后 `systemctl restart sub-server`，再逐个更新客户端订阅地址。
+1. **Token 定期更换**：`openssl rand -hex 16` 生成新 token，改 `server.py` 后 `systemctl restart sub-server`，再逐个更新客户端订阅地址。
 2. **加 Basic Auth**：订阅 URL 写成 `http://user:pass@<IP>/<token>.yaml`，服务端校验 `Authorization` 头。Clash 系客户端支持。
 3. **上 HTTPS**：用 Caddy 反代 + 自己的域名，自动签证书，把明文 80 换成 443。有域名时强烈建议做。
 
