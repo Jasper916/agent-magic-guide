@@ -1,0 +1,13 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Leak scan (no credentials/IPs in repo)
+        run: python3 tools/leak-scan.py .
+      - name: ShellCheck
+        run: shellcheck scripts/*.sh tools/pre-commit
+      - name: Bash syntax
+        run: for f in scripts/*.sh tools/pre-commit; do bash -n "$f"; done
