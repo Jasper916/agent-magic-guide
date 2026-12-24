@@ -15,15 +15,19 @@ for s in hysteria-server sing-box-trojan; do
     *) bad "$s ($(systemctl is-active "$s" 2>/dev/null))";;
   esac
 done
-[[ -n "$TOKEN" ]] && { systemctl is-active --quiet sub-server && ok "sub-server" || bad "sub-server"; }
+if [[ -n "$TOKEN" ]]; then
+  if systemctl is-active --quiet sub-server; then ok "sub-server"; else bad "sub-server"; fi
+fi
 
 echo "== 2. 监听端口 =="
 LISTEN=$(ss -tulnp 2>/dev/null)
 for want in "tcp 443" "tcp 8443" "udp 443"; do
-  set -- $want
-  if echo "$LISTEN" | grep -qE "^$1.*:$2[[:space:]]"; then ok "$1/$2 监听中"; else bad "$1/$2 未监听"; fi
+  proto="${want%% *}"; port="${want##* }"
+  if grep -qE "^${proto}.*:${port}[[:space:]]" <<<"$LISTEN"; then ok "$proto/$port 监听中"; else bad "$proto/$port 未监听"; fi
 done
-[[ -n "$TOKEN" ]] && { echo "$LISTEN" | grep -qE '^tcp.*:80[[:space:]]' && ok "tcp/80 监听中" || warn "tcp/80 未监听（订阅服务）"; }
+if [[ -n "$TOKEN" ]]; then
+  if grep -qE '^tcp.*:80[[:space:]]' <<<"$LISTEN"; then ok "tcp/80 监听中"; else warn "tcp/80 未监听（订阅服务）"; fi
+fi
 
 echo "== 3. 证书 =="
 for f in /etc/hysteria/cert.pem /etc/hysteria/key.pem /etc/sing-box/cert.pem /etc/sing-box/key.pem; do
@@ -33,7 +37,7 @@ openssl x509 -in /etc/hysteria/cert.pem -noout -subject 2>/dev/null | sed 's/^/ 
 
 echo "== 4. 内核与拥塞控制 =="
 CC=$(sysctl -n net.ipv4.tcp_congestion_control)
-[[ "$CC" == "bbr" ]] && ok "BBR 已启用" || warn "当前拥塞控制: $CC（建议 bbr）"
+if [[ "$CC" == "bbr" ]]; then ok "BBR 已启用"; else warn "当前拥塞控制: $CC（建议 bbr）"; fi
 
 echo "== 5. 资源 =="
 free -h | awk 'NR<=2{print "  "$0}'
@@ -46,7 +50,7 @@ curl -fsS --max-time 8 https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null \
 echo "== 7. 订阅（可选）=="
 if [[ -n "$TOKEN" ]]; then
   code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1/${TOKEN}.yaml")
-  [[ "$code" == "200" ]] && ok "本机订阅 HTTP $code" || bad "本机订阅 HTTP $code"
+  if [[ "$code" == "200" ]]; then ok "本机订阅 HTTP $code"; else bad "本机订阅 HTTP $code"; fi
 fi
 
 echo "== 8. 近期错误日志 =="
