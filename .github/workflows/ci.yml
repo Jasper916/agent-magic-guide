@@ -1,12 +1,37 @@
 name: CI
-on: [push, pull_request]
+"on": [push, pull_request]
+permissions:
+  contents: read
 jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Leak scan (no credentials/IPs in repo)
         run: python3 tools/leak-scan.py .
+      - name: Leak scan negative tests (must actually block)
+        run: |
+          tmp=$(mktemp -d)
+          printf 'uuid: %s-%s-%s-%s-%s\n' 123e4567 e89b 42d3 a456 426614174001 > "$tmp/a.md"
+          printf '"pass%s": "hunter2%s"\n' word hunter2 > "$tmp/b.md"
+          printf 'server %s:%s:%s:%s::1\n' 2409 8a00 1234 5678 > "$tmp/c.md"
+          printf 'sub http://203.0.113.10/%s%s.yaml\n' abcdef0123456789 abcdef0123456789 > "$tmp/d.md"
+          for f in "$tmp"/*.md; do
+            if python3 tools/leak-scan.py "$f"; then
+              echo "FAIL: leak-scan 放行了负例 $f"; exit 1
+            fi
+          done
+          printf 'password: "<PASSWORD>" ip 203.0.113.10\n' > "$tmp/ok.md"
+          python3 tools/leak-scan.py "$tmp/ok.md"
+          if python3 tools/leak-scan.py "$tmp/does-not-exist"; then
+            echo "FAIL: 路径不存在时 leak-scan 应非零退出"; exit 1
+          fi
+      - name: Python compile
+        run: python3 -m py_compile tools/leak-scan.py tools/check-docs.py
+      - name: Docs consistency (links / code blocks)
+        run: python3 tools/check-docs.py
+      - name: Client template YAML parses
+        run: ruby -ryaml -e 'YAML.load_file("scripts/client.yaml")'
       - name: ShellCheck
         run: shellcheck scripts/*.sh tools/pre-commit
       - name: Bash syntax
