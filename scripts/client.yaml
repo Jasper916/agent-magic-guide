@@ -13,9 +13,14 @@ dns:
   nameserver:
     - 223.5.5.5
     - 119.29.29.29
+  # fallback：nameserver 解析结果疑似被污染时改用的境外 DNS；
+  # fallback-filter 决定何时启用 fallback（geoip 非 CN 即启用），显式写出避免各内核默认值不同
   fallback:
     - 1.1.1.1
     - 8.8.8.8
+  fallback-filter:
+    geoip: true
+    geoip-code: CN
 
 proxies:
   - name: "<REGION>-TCP443"
@@ -26,6 +31,8 @@ proxies:
     sni: www.bing.com
     skip-cert-verify: true
     udp: true
+    # 服务端 Trojan 入站开了 multiplex+padding（见 deploy.md）；本模板未开客户端 smux，
+    # 兼容性未在全部客户端实测：若 Trojan 入口连不上，先关服务端 multiplex/padding 再排查
 
   - name: "<REGION>-VLESS8443"
     type: vless
@@ -91,6 +98,11 @@ rules:
   - DOMAIN-SUFFIX,claude.ai,固定出口
   - DOMAIN-SUFFIX,antigravity.google,固定出口
   - DOMAIN-SUFFIX,recaptcha.net,固定出口
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve  # CGNAT/Tailscale 网段
   - GEOIP,CN,国内直连
   - DOMAIN-SUFFIX,alipay.com,国内直连
   - MATCH,默认出海

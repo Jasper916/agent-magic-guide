@@ -25,7 +25,7 @@
 ## 三、购买注意（这几条能省掉一次退款）
 
 - **系统镜像选 Debian 12**，不要选 Ubuntu 最新版或 CentOS，本手册所有命令按 Debian 12 写。
-- **腾讯云轻量有"五天无理由退款"**，且**同一账号全地域只享一次**。香港已经用过，下次换机可能不再享受，买前确认。
+- **腾讯云轻量有"五天无理由退款"**，且**同一账号全地域只享一次**。若你的账号已在任一地域用过无理由退款，换机/换地域可能不再享受，买前在控制台确认资格。
 - **退款 = 销毁实例**，IP 会变；15 天"待回收"期内可续费恢复，之后彻底释放。
 - **首购特惠价续费会跳涨**，记下到期日，提前看续费价。
 - **不要勾自动续费**，除非确认长期使用。
@@ -38,7 +38,7 @@
 ```bash
 # 本地终端（Windows ping 不带 -c；macOS/Linux 用 ping -c 4）
 ping <SERVER_IP>
-ssh -o ConnectTimeout=5 <专用用户>@<SERVER_IP> "echo ok"
+ssh -o ConnectTimeout=5 <首次登录用户>@<SERVER_IP> "echo ok"   # 新机先用厂商给的 root/默认用户，专用用户在 deploy.md 加固步创建
 
 # 登录服务器后执行（--noproxy 确保不走任何代理）
 curl --noproxy '*' -o /dev/null -w "%{http_code}\n" https://chatgpt.com

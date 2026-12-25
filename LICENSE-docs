@@ -1,7 +1,9 @@
 Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
 (CC BY-NC-SA 4.0) — documentation license
 
-Scope: SKILL.md, README.md, references/, AGENTS.md, CLAUDE.md, .cursor/, .github/
+Scope: SKILL.md, README.md, SECURITY.md, CHANGELOG.md, references/, AGENTS.md,
+CLAUDE.md, .cursor/, .github/copilot-instructions.md, .github/ISSUE_TEMPLATE/
+(Not in scope: .github/workflows/ and scripts/client.yaml, which are MIT; see LICENSE.)
 
 You are free to share and adapt the material for non-commercial purposes,
 provided you give appropriate credit and distribute your contributions under

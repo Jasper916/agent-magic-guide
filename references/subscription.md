@@ -10,7 +10,7 @@
 
 ## 二、原理
 
-一个极简 HTTP 服务，访问 `<token>.yaml` 时返回客户端配置，并带上流量/到期响应头。客户端按 `Subscription-Userinfo` 显示已用流量和剩余天数。
+一个极简 HTTP 服务，访问 `http://<SERVER_IP>/<TOKEN>.yaml` 时返回客户端配置（完整订阅 URL 就是这个形状，导入客户端时填它），并带上流量/到期响应头。客户端按 `Subscription-Userinfo` 显示已用流量和剩余天数。
 
 ```
 sub-server（TCP 80）
@@ -27,19 +27,29 @@ traffic.timer（每 5 分钟）
 `/opt/sub/server.py`（关键结构，完整实现需补流量读取与模板）：
 
 ```python
-import http.server, datetime, json, pathlib
+import http.server, datetime, hmac, json, pathlib
 
 PORT, TOKEN = 80, "<RANDOM_TOKEN>"       # token 用 openssl rand -hex 16 生成（至少 128 位）
-TOTAL = 1024 * 1024 ** 3                  # 1 TB
-EXPIRE_AT = datetime.datetime(<EXPIRE_YEAR>, <EXPIRE_MONTH>, <EXPIRE_DAY>, 0, 0, 0)  # 改成你的服务器到期日
+TOTAL = 1000 ** 4                         # 1 TB（厂商流量多按十进制计；按 TiB 计的改 1024**4）
+EXPIRE_AT = datetime.datetime(<EXPIRE_YEAR>, <EXPIRE_MONTH>, <EXPIRE_DAY>, tzinfo=datetime.timezone.utc)  # 改成你的服务器到期日（UTC）
 STATE = pathlib.Path("/opt/sub/traffic.json")
 
 def used_bytes():
-    return json.loads(STATE.read_text()).get("tx", 0)
+    try:
+        return int(json.loads(STATE.read_text()).get("tx", 0))
+    except (OSError, ValueError, AttributeError):
+        return 0  # 首次运行 traffic.json 不存在/损坏时不崩，流量显示从 0 起
 
 def render_yaml():
     return f"""mode: rule
 log-level: info
+ipv6: false
+dns:
+  enable: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  nameserver: [223.5.5.5, 119.29.29.29]
+  fallback: [1.1.1.1, 8.8.8.8]
 proxies:
   - {{name: "JP-TCP443", type: trojan, server: <SERVER_IP>, port: 443, password: "<TROJAN_PASSWORD>", sni: www.bing.com, skip-cert-verify: true, udp: true}}
   - {{name: "JP-VLESS8443", type: vless, server: <SERVER_IP>, port: 8443, uuid: "<VLESS_UUID>", flow: xtls-rprx-vision, tls: true, servername: www.bing.com, skip-cert-verify: true, network: tcp, udp: true}}
@@ -47,8 +57,18 @@ proxies:
 proxy-groups:
   - {{name: "移动自动", type: fallback, url: https://www.gstatic.com/generate_204, interval: 300, proxies: [JP-TCP443, JP-VLESS8443, JP-自建-443]}}
   - {{name: "默认出海", type: select, proxies: [移动自动, JP-TCP443, JP-VLESS8443, JP-自建-443, DIRECT]}}
+  - {{name: "固定出口", type: select, proxies: [JP-TCP443, JP-VLESS8443, JP-自建-443]}}
   - {{name: "国内直连", type: select, proxies: [DIRECT, 默认出海]}}
 rules:
+  - DOMAIN-SUFFIX,google.com,固定出口
+  - DOMAIN-SUFFIX,openai.com,固定出口
+  - DOMAIN-SUFFIX,chatgpt.com,固定出口
+  - DOMAIN-SUFFIX,anthropic.com,固定出口
+  - DOMAIN-SUFFIX,claude.ai,固定出口
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
   - GEOIP,CN,国内直连
   - DOMAIN-SUFFIX,alipay.com,国内直连
   - MATCH,默认出海
@@ -56,7 +76,9 @@ rules:
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path != f"/{TOKEN}.yaml":
+        # 只比对路径部分：客户端可能带查询串；token 比对用 compare_digest 防时序猜测
+        req_path = self.path.split("?", 1)[0]
+        if not hmac.compare_digest(req_path, f"/{TOKEN}.yaml"):
             self.send_response(404); self.end_headers(); return
         body = render_yaml().encode()
         self.send_response(200)
@@ -71,15 +93,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
 http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
 ```
 
-systemd 单元：`ExecStart=/usr/bin/python3 /opt/sub/server.py`，`Restart=always`。
+systemd 单元：`ExecStart=/usr/bin/python3 /opt/sub/server.py`，`Restart=always`。**`server.py` 里写着节点密码，等同凭据文件**：目录 `/opt/sub` 700、`server.py` 600 且属主为运行用户，不要放进任何仓库（本仓 `.gitignore` 已忽略 `subscription-server.py`/`traffic.json`，但你自己的仓库要同样处理）。
 
 **不要以 root 绑 80 端口**：建专用系统用户 `subserver`（nologin），单元里加 `User=subserver` + `AmbientCapabilities=CAP_NET_BIND_SERVICE` + `NoNewPrivileges=true`，状态文件目录属主给该用户；或服务改绑高端口（如 8080）由反代转发。root 裸跑一个对公网的 HTTP 服务，骨架代码一旦有漏洞就是整机沦陷。
 
-## 四、三处安全加固（至少做第一项）
+## 四、安全加固（顺序按防护效果排，不要倒置）
 
-1. **Token 定期更换**：`openssl rand -hex 16` 生成新 token，改 `server.py` 后 `systemctl restart sub-server`，再逐个更新客户端订阅地址。
-2. **加 Basic Auth**：订阅 URL 写成 `http://user:pass@<IP>/<token>.yaml`，服务端校验 `Authorization` 头。Clash 系客户端支持。
-3. **上 HTTPS**：用 Caddy 反代 + 自己的域名，自动签证书，把明文 80 换成 443。有域名时强烈建议做。
+1. **上 HTTPS（唯一能防嗅探的一项）**：用 Caddy 反代 + 自己的域名，自动签证书，把明文 80 换成 443。有域名时强烈建议做；没域名时下面两项都挡不住明文抓包，只能降低被扫到的概率。
+2. **Token 定期更换**：`openssl rand -hex 16` 生成新 token，改 `server.py` 后 `systemctl restart sub-server`，再逐个更新客户端订阅地址。注意：换 token 防的是「旧链接外传后继续被用」，**防不了明文 HTTP 被抓包**——新 token 第一次传输时同样是明文。
+3. **加 Basic Auth（骨架未实现，需自己补服务端校验）**：订阅 URL 写成 `http://user:pass@<IP>/<token>.yaml` 只是客户端写法，服务端不校验 `Authorization` 头就等于没加。且 Basic Auth over HTTP 的口令同样明文传输，价值有限；要加就配合 HTTPS。
 
 **明文 HTTP 80 的真实风险**：路径虽然随机，但明文传输，任何人扫到一次或在同一个 Wi-Fi 抓一次包，就能永久白嫖你的流量和 IP，还可能连累 IP 被风控。
 
@@ -102,4 +124,4 @@ systemd 单元：`ExecStart=/usr/bin/python3 /opt/sub/server.py`，`Restart=alwa
 
 - 到期日写死在 `EXPIRE_AT`，过期后 `Subscription-Userinfo` 的 `expire` 会让客户端显示"已过期"，但**不会真的断网**，需要自己加判断返回空配置或 403。
 - 到期前 7 天提醒用户看续费价（首购特惠续费会跳涨）。
-- 流量统计每月 1 日归零：`traffic.timer` 里对比 `month` 字段，跨月重置 `tx`。
+- 流量统计每月 1 日归零：需自己实现 `traffic.timer`（对比 `month` 字段、跨月重置 `tx`），骨架未含此实现；没实现时客户端显示的是累计流量，不要当月流量看。

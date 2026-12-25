@@ -18,19 +18,32 @@
 
 - 公网 IP：`<SERVER_IP>`
 - SSH 密钥（不要把 root 密码发给任何 Agent 或第三方；远程代部署用专用可撤销用户 + 密钥，见 SKILL.md 第 3 步）
-- 腾讯云控制台账号（要改防火墙）
+- 云控制台账号（要改防火墙；下文以腾讯云轻量为例，其它厂商找等价的防火墙/安全组页）
 - 服务器到期日（写进交付卡）
 
 ## 二、主机加固（装协议之前先做）
 
 顺序不能反：先把登录与更新面收紧，再装对外服务。
 
-1. **专用可撤销用户 + 密钥登录**：建专用用户（如 `deploy`），装你的公钥，给最小 sudo；验证新用户能登录后，再关密码登录。不要把 root 密码发给任何 Agent 或第三方；远程代部署同理（见 SKILL.md 第 3 步）。
+1. **专用可撤销用户 + 密钥登录**（首次登录用厂商给的 root/默认用户，建好专用用户后切换）：
+
+```bash
+useradd -m -s /bin/bash deploy
+install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+# 把你的公钥（一行）写入 authorized_keys，不要把私钥发到服务器
+install -m 600 -o deploy -g deploy /dev/null /home/deploy/.ssh/authorized_keys
+echo '<你的公钥一行>' >> /home/deploy/.ssh/authorized_keys
+usermod -aG sudo deploy
+```
+
+   验证 `ssh deploy@<SERVER_IP>` 能密钥登录、且 `sudo -n true` 或输密码 sudo 可用后，再关密码登录。说清边界：能 sudo 的专用用户等同 root，它的价值是**可撤销、可审计**（删用户+删公钥即收回），不是最小权限。`scripts/deploy.sh` 要求 root，专用用户这样跑：`sudo bash scripts/deploy.sh <PUBLIC_IP>`。不要把 root 密码或私钥发给任何 Agent 或第三方；远程代部署同理（见 SKILL.md 第 3 步）。
 2. **关密码登录**（确认密钥登录可用后再改，改前备份）：
 
 ```bash
 cp /etc/ssh/sshd_config /etc/ssh/sshd_config.bak
-cat > /etc/ssh/sshd_config.d/99-hardening.conf <<'EOF'
+# 必须用 00- 前缀：sshd 对多数选项取「先匹配到的值」，云厂商的 50-cloud-init.conf
+# 若含 PasswordAuthentication yes，99- 前缀会被它盖过、关密码登录静默失效
+cat > /etc/ssh/sshd_config.d/00-hardening.conf <<'EOF'
 PasswordAuthentication no
 PermitRootLogin without-password
 EOF
@@ -38,12 +51,18 @@ sshd -t && systemctl reload ssh
 sshd -T | grep -Ei 'passwordauthentication|permitrootlogin'   # 应为 no / without-password
 ```
 
-   救援路径：云控制台网页终端用 root 密码本地登录，删掉该 drop-in 并 reload 即可恢复密码登录。
+   若 `sshd -T` 输出不是 `no / without-password`：说明还有更高优先级的 drop-in 在覆盖，先 `grep -RniE 'passwordauthentication|permitrootlogin' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/` 找到来源再改，不要以为已关。救援路径：云控制台网页终端用 root 密码本地登录，删掉该 drop-in 并 reload 即可恢复密码登录。注意 `PermitRootLogin without-password` 仍允许 root 密钥登录；要彻底禁 root 登录改 `PermitRootLogin no`（确认专用用户 sudo 可用后再改）。
 3. **自动安全更新**：
 
 ```bash
 apt update && apt install -y unattended-upgrades
+# 只 enable 服务不够：APT 周期开关默认可能关着，必须显式写开
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+EOF
 systemctl enable --now unattended-upgrades
+apt-config dump | grep -E 'APT::Periodic::(Update-Package-Lists|Unattended-Upgrade)'  # 应均为 "1"
 ```
 
 4. **防火墙最小放行**：只开下表端口；SSH 如能限定来源 IP 就限定。
@@ -117,6 +136,8 @@ id singbox  >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin singbox
 mkdir -p /etc/hysteria /etc/sing-box
 chown hysteria:hysteria /etc/hysteria
 chown singbox:singbox /etc/sing-box
+# 配置文件含明文密码：目录 700（属主为服务用户，服务可进；其他本地用户不可读不可进）
+chmod 700 /etc/hysteria /etc/sing-box
 ```
 
 > **头号坑（已从源头消除）**：systemd 单元里写 `WorkingDirectory=~` 时，如果服务用户家目录不存在，服务会以 `status=200/CHDIR` 启动失败。不要靠改家目录绕：一律写绝对路径 `WorkingDirectory=/etc/hysteria`（sing-box 同理 `/etc/sing-box`），整类故障直接消失。
@@ -124,7 +145,7 @@ chown singbox:singbox /etc/sing-box
 ## 七、自签证书（SNI 伪装成 bing）
 
 ```bash
-openssl ecparam -genkey -name prime256v1 -out /etc/hysteria/key.pem
+( umask 077; openssl ecparam -genkey -name prime256v1 -out /etc/hysteria/key.pem )  # umask 防私钥落盘瞬间全局可读
 openssl req -new -x509 -days 3650 \
   -key /etc/hysteria/key.pem -out /etc/hysteria/cert.pem \
   -subj "/CN=www.bing.com"
@@ -136,7 +157,11 @@ chown hysteria:hysteria /etc/hysteria/cert.pem
 chmod 644 /etc/hysteria/cert.pem
 ```
 
+证书/私钥只剩一个时不要整对重签（现有客户端全断）：先从备份恢复缺失文件，确认无备份再删残存文件重签并同步更新全部客户端（`scripts/deploy.sh` 遇到不成对会报错停下）。
+
 **私钥一律 600**（排障表同此口径）：`key.pem` 任何本地用户可读等于私钥公开。证书 `cert.pem` 是公开信息，644 无妨。
+
+> **自签证书的安全边界（说清）**：客户端必须 `skip-cert-verify: true`，等于**不验证服务器身份**——能做中间人攻击的网络位置可以冒充节点。日常使用可接受，但不要把它当成有服务器认证的方案；要更强认证需自有域名 + 正规证书 + 客户端校验证书（本手册未覆盖该形态）。
 
 ## 八、安装 Hysteria2
 
@@ -144,12 +169,14 @@ chmod 644 /etc/hysteria/cert.pem
 
 ```bash
 HY_VERSION=v2.14.0
-curl -fsSLo /tmp/hysteria "https://github.com/apernet/hysteria/releases/download/app/${HY_VERSION}/hysteria-linux-amd64"
-echo "fc25edff9948708cb00a4ff01f3bccde677660aca050133bb1ad46c6860362d2  /tmp/hysteria" | sha256sum -c -
-install -m 755 /tmp/hysteria /usr/local/bin/hysteria
+HY_TMP=$(mktemp)  # 不用可预测的 /tmp 固定名，防符号链接预埋
+curl -fsSL --connect-timeout 10 --max-time 300 --retry 3 -o "$HY_TMP" "https://github.com/apernet/hysteria/releases/download/app/${HY_VERSION}/hysteria-linux-amd64"
+echo "fc25edff9948708cb00a4ff01f3bccde677660aca050133bb1ad46c6860362d2  $HY_TMP" | sha256sum -c -
+install -m 755 "$HY_TMP" /usr/local/bin/hysteria && rm -f "$HY_TMP"
+/usr/local/bin/hysteria version  # 应含 v2.14.0；PATH 里有旧版不算装好，单元写死此路径
 ```
 
-> ⚠️ 不要用 `bash <(curl -fsSL https://get.hy2.sh/)` 这类下载即执行写法：脚本内容在传输中被篡改或上游被攻陷时，你的 root 权限直接交出去，且无从审计执行了什么。ARM 机器换 `hysteria-linux-arm64`，校验值取官方 release 的 `hashes.txt` 对应行。
+> ⚠️ 不要用 `bash <(curl -fsSL https://get.hy2.sh/)` 这类下载即执行写法：脚本内容在传输中被篡改或上游被攻陷时，你的 root 权限直接交出去，且无从审计执行了什么。ARM 机器换 `hysteria-linux-arm64`：本手册未收录其校验值（2026-12-25 未能从官方渠道核实到，不编造哈希），使用前从同一官方 release 下载 `hashes.txt`，先核对其中 amd64 行与上文校验值一致（锚定文件可信），再取 arm64 行校验下载文件，校验不过不要执行。
 
 写配置 `/etc/hysteria/config.yaml`（UDP 443，辅助口）：
 
@@ -162,7 +189,7 @@ tls:
 
 auth:
   type: password
-  password: <PASSWORD>
+  password: <HY_PASSWORD>
 
 masquerade:
   type: proxy
@@ -177,11 +204,17 @@ bandwidth:
 obfs:
   type: salamander
   salamander:
-    password: <OBFS_PASSWORD>
+    password: '<OBFS_PASSWORD>'
 
 ignoreClientBandwidth: true
 ```
 
+写完立即收紧权限（配置含 Hysteria2 与混淆密码，等同凭据文件；写入时先 `umask 077` 避免落盘瞬间全局可读）：
+
+```bash
+chown hysteria:hysteria /etc/hysteria/config.yaml
+chmod 600 /etc/hysteria/config.yaml
+```
 
 **`ignoreClientBandwidth: true` 必须保留**，否则客户端填了带宽会触发 Brutal 加速，丢包时越推越堵，几分钟内速度崩到几十 KB/s。
 
@@ -209,6 +242,9 @@ PrivateTmp=true
 ProtectHome=true
 ProtectSystem=strict
 ReadOnlyPaths=/etc/hysteria
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=1000000
 
 [Install]
 WantedBy=multi-user.target
@@ -220,13 +256,15 @@ WantedBy=multi-user.target
 
 ```bash
 SB_VERSION=1.14.8
-curl -fsSLo /tmp/sb.tar.gz "https://github.com/SagerNet/sing-box/releases/download/v${SB_VERSION}/sing-box-${SB_VERSION}-linux-amd64.tar.gz"
-echo "6e8f1df4be5a483351e55a2e6ab24e21b7a2c804d2d787a7899c7a969ee9f9b7  /tmp/sb.tar.gz" | sha256sum -c -
-tar xzf /tmp/sb.tar.gz -C /tmp
-install -m 755 /tmp/sing-box-*/sing-box /usr/local/bin/sing-box
+SB_TMP=$(mktemp -d)
+curl -fsSL --connect-timeout 10 --max-time 300 --retry 3 -o "$SB_TMP/sb.tar.gz" "https://github.com/SagerNet/sing-box/releases/download/v${SB_VERSION}/sing-box-${SB_VERSION}-linux-amd64.tar.gz"
+echo "6e8f1df4be5a483351e55a2e6ab24e21b7a2c804d2d787a7899c7a969ee9f9b7  $SB_TMP/sb.tar.gz" | sha256sum -c -
+tar xzf "$SB_TMP/sb.tar.gz" -C "$SB_TMP"
+install -m 755 "$SB_TMP"/sing-box-*/sing-box /usr/local/bin/sing-box && rm -rf "$SB_TMP"
+/usr/local/bin/sing-box version  # 应含 1.14.8
 ```
 
-ARM 机器换 `linux-arm64` 包，sha256 校验值 `26f6c5b2d0b5aa6d7397e55dfe594bdcd4cdb2a40e196bbe01c2acacd111fd70`。
+ARM 机器换 `linux-arm64` 包，校验值 `SB_SHA256=26f6c5b2d0b5aa6d7397e55dfe594bdcd4cdb2a40e196bbe01c2acacd111fd70`（同上 `sha256sum -c -` 校验）。
 
 `/etc/sing-box/config.json`：
 
@@ -264,6 +302,15 @@ ARM 机器换 `linux-arm64` 包，sha256 校验值 `26f6c5b2d0b5aa6d7397e55dfe59
   ],
   "outbounds": [{ "type": "direct", "tag": "direct" }]
 }
+```
+
+注意 Trojan 入站 `multiplex.padding: true` 与客户端的兼容性：客户端模板未开 smux，未在全部客户端实测；若 Trojan 入口连不上，先关 `multiplex`/`padding` 复测再排查。
+
+同样写完立即收紧（配置含 Trojan 密码与 VLESS UUID；写入时先 `umask 077`），重启前先 `/usr/local/bin/sing-box check -c /etc/sing-box/config.json` 验配置，验不过不重启：
+
+```bash
+chown singbox:singbox /etc/sing-box/config.json
+chmod 600 /etc/sing-box/config.json
 ```
 
 `/etc/systemd/system/sing-box-trojan.service`：
@@ -313,17 +360,20 @@ ss -tulnp | grep -E ':(443|8443)\s'   # 应见 tcp/443、tcp/8443、udp/443
 
 ## 十二、密码策略
 
-**两个协议用两个独立密码**（`scripts/deploy.sh` 默认即如此）：一处泄露不连带另一处，轮换也互不影响。不要共用同一密码。
+**三协议共四份独立凭据**（`scripts/deploy.sh` 默认即如此）：Trojan 密码、Hysteria2 密码、Salamander 混淆密码、VLESS UUID，互不共用——一处泄露不连带另一处，轮换也互不影响。不要共用同一密码。
 
 ```bash
-# 生成两个随机密码
+# 生成三个随机密码（分别给 Hysteria2 / Trojan / 混淆）
 openssl rand -base64 18   # 给 Hysteria2
 openssl rand -base64 18   # 给 Trojan
+openssl rand -base64 18   # 给 Salamander 混淆
 ```
 
-VLESS 用独立 UUID（`cat /proc/sys/kernel/random/uuid` 生成），与两个密码互不相关。
+VLESS 用独立 UUID（`cat /proc/sys/kernel/random/uuid` 生成），与三个密码互不相关。
 
 改完 `systemctl restart hysteria-server sing-box-trojan`，并同步更新客户端配置。轮换流程见 `operations.md`。
+
+**重跑 `scripts/deploy.sh` 默认复用现有凭据**（从现有 `config.yaml`/`config.json` 解析密码与 UUID），已接入客户端不断连；已有配置却解析不到凭据时脚本报错停下、拒绝静默轮换。轮换全部凭据必须显式 `ROTATE=1 bash scripts/deploy.sh <PUBLIC_IP>`，覆盖前会打印警告，且必须同步更新全部客户端。脚本先把凭据写入 `/root/node-credentials.txt`（600）再重启服务，启动失败凭据不丢；服务最终非 `active` 时脚本非零退出、不报完成。
 
 ## 十三、移动网络专题（为什么 TCP 是主力）
 
@@ -335,6 +385,6 @@ VLESS 用独立 UUID（`cat /proc/sys/kernel/random/uuid` 生成），与两个�
 | VLESS TCP8443 | 约 3.0 MB/s | 第二入口 |
 | Hysteria2 UDP443 | 约 0.022 MB/s | 数据面近乎不可用，只作宽带/WiFi 辅助 |
 
-晚高峰（22:18–00:17）480 轮采样结论：卡死是**移动路径真实拥塞/丢包**，旧 TCP 连接拥塞窗口被压到 `cwnd=1` 后长时间不恢复；16/92 条连接严重卡死，服务器侧健康。**与协议无关**：多个入口共享同一条上行，换协议/换端口绕不过物理拥塞。处置只有三类：① 客户端 fallback 顺序把 TCP 双入口放前面（已默认）；② 晚高峰预期管理（1080p 勉强、别指望 4K）；③ 真要根治只能加第二条线路/第二节点做路径多样性，单机调参无解。
+晚高峰（22:18–00:17）480 轮采样结论：卡死是**移动路径真实拥塞/丢包**，旧 TCP 连接拥塞窗口被压到 `cwnd=1` 后长时间不恢复；16/92 条连接严重卡死（分母 92 为该时段采样到的连接总数、分子 16 为其中严重卡死数，非 480 轮采样的子集口径），服务器侧健康。**与协议无关**：多个入口共享同一条上行，换协议/换端口绕不过物理拥塞。处置只有三类：① 客户端 fallback 顺序把 TCP 双入口放前面（已默认）；② 晚高峰预期管理（1080p 勉强、别指望 4K）；③ 真要根治只能加第二条线路/第二节点做路径多样性，单机调参无解。
 
 判定自己是不是这个情况：同一时段宽带 WiFi 正常、移动数据卡死，且切三个入口都卡 → 是路径拥塞，不是节点坏了，不要反复重装。

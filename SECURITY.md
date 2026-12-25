@@ -21,8 +21,8 @@
 
 ## 提交方式
 
-请通过 GitHub 的私密漏洞报告（Security → Report a vulnerability）提交，不要开公开 issue。
+请通过 GitHub 的私密漏洞报告（Security → Report a vulnerability）提交，不要开公开 issue。注意：私密报告入口需维护者在仓库 Settings → Security 中开启 Private vulnerability reporting 后才可见；若入口不可见，说明尚未开启，请先开一个不含细节的公开 issue 提醒维护者开启，不要在公开 issue 里贴漏洞细节。
 
 ## 响应
 
-维护者会在 7 天内确认收到。涉及凭据泄露的，会立即轮换并清理提交历史。
+维护者会尽力在 7 天内确认收到（个人维护项目，不作硬性时限承诺）。涉及凭据泄露的，会优先轮换并清理提交历史。

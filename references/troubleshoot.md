@@ -46,7 +46,7 @@ timeout 10 ss -tin state established '( sport = :443 )'
 | `status=200/CHDIR` | `WorkingDirectory=~` 指向不存在目录 | 改源头：单元写绝对路径 `WorkingDirectory=/etc/hysteria` 后 `systemctl daemon-reload && systemctl restart ...`，不要靠改家目录绕 |
 | `status=226/NAMESPACE` | 权限/能力不足 | 检查 systemd 单元里的 `AmbientCapabilities` |
 | 端口被占 | 两个服务抢同一 TCP 端口 | `ss -tulnp \| grep 443` 找出占用者；UDP 443 与 TCP 443 不冲突 |
-| 证书读取失败 | 属主或权限不对 | `chown hysteria:hysteria /etc/hysteria/*`，`chmod 644` 证书、`600` 私钥 |
+| 证书读取失败 | 属主或权限不对 | `chown hysteria:hysteria /etc/hysteria/*`，`chmod 644` 证书、`600` 私钥与 `config.yaml`（含明文密码）、目录 `700` |
 
 ## 四、客户端自身问题
 

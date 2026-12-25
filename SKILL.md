@@ -33,7 +33,7 @@ description: 自建海外网络节点操作手册——从需求分诊到 VPS �
 
 读 `references/regions.md`。
 
-- 用途含 AI → 先打开 OpenAI 与 Anthropic 的官方支持地区页核对，再定地区；香港、澳门、中国大陆直接排除。
+- 用途含 AI → 先打开目标服务（OpenAI/Anthropic/Gemini 等）的官方支持地区页核对，再定地区；香港、澳门、中国大陆默认排除（与 regions.md 口径一致），官方页明确支持时才例外并注明依据。
 - 用途只是普通浏览 → 可选香港（延迟低），但要说明后续可能用不了 AI。
 - 记录目标延迟区间，作为后续验收基准。
 
@@ -49,10 +49,10 @@ description: 自建海外网络节点操作手册——从需求分诊到 VPS �
 
 读 `references/deploy.md`。两条路都要给，让用户选：
 
-- **A 远程代部署**：用户提供 IP + SSH 密钥，Agent 以专用可撤销用户登录执行并逐步汇报。**不要把 root 密码发给任何 Agent**（包括本手册的执行者）：密码进了聊天记录就等于公开。正确做法：用户在服务器建专用用户、装 Agent 的公钥、给最小 sudo，部署完可一键撤销（删用户+删公钥）；写操作先确认、先备份，改完验证。适合不想折腾的人。
+- **A 远程代部署**：用户提供服务器 IP，并在服务器上建专用可撤销用户、装入 Agent 的**公钥**（私钥永远留在 Agent 侧，不传输、不粘贴）。**不要把 root 密码或任何私钥发给任何 Agent**（包括本手册的执行者）：进了聊天记录就等于公开。能 sudo 的专用用户等同 root，价值在可撤销、可审计；部署完删用户+删公钥即收回。写操作先确认、先备份，改完验证。适合不想折腾的人。
 - **B 手动执行**：Agent 输出分步命令，用户自己粘贴。适合想学或有安全顾虑的人。
 
-`scripts/deploy.sh` 是加速器，但**未在全新机器上回归过**，使用前必须逐段核对，不能盲跑。
+`scripts/deploy.sh` 是加速器，但**未在全新机器上回归过**，使用前必须逐段核对，不能盲跑。它只装协议层，不做主机加固与订阅服务（见 deploy.md）。分诊结论为「自建 + 多人分发」时，本步同时读 `references/subscription.md` 规划订阅服务，不要等交付时才想起。
 
 无论哪条路，部署完必须跑 `scripts/node-check.sh` 自检。
 
@@ -66,7 +66,7 @@ description: 自建海外网络节点操作手册——从需求分诊到 VPS �
 |---|---|---|
 | 出口地区正确 | 访问 `https://www.cloudflare.com/cdn-cgi/trace` | `loc=` 为目标国家 |
 | 出口 IP 正确 | 同上，看 `ip=` | 等于服务器公网 IP |
-| AI 服务可用 | `curl -o /dev/null -w "%{http_code}" https://chatgpt.com`（走代理） | 200，不是 403 |
+| AI 服务可用 | 在客户端机器上经代理访问（浏览器开代理后打开，或 `curl --proxy <本地代理地址> -o /dev/null -w "%{http_code}" https://chatgpt.com`） | 200 且能正常登录使用，不是 403；**200 只是必要条件**，登录报错仍算不过（见 troubleshoot.md 验证类坑） |
 | 延迟 | `ping <IP>` | 东京 60–90ms，新加坡 90–120ms，美西 150–200ms |
 | 吞吐 | 下载 5MB 测速文件 | ≥ 1.5 MB/s（受本地出口限制时以直连对照为准） |
 
@@ -80,7 +80,7 @@ description: 自建海外网络节点操作手册——从需求分诊到 VPS �
 
 给用户一份节点信息卡（脱敏展示）、日常启动方式、续费提醒日期、安全待办清单（改密钥登录、轮换密码、观察流量）。长期运维读 `references/operations.md`；Tailscale 中继绕远路读 `references/derp.md`。
 
-多人共享场景读 `references/subscription.md`，讲清 2–3 人边界和订阅泄露风险。
+多人共享场景交付订阅 URL（形状 `http://<SERVER_IP>/<TOKEN>.yaml`，有域名走 HTTPS），读 `references/subscription.md`，讲清 2–3 人边界和订阅泄露风险。
 
 ## 资源索引
 

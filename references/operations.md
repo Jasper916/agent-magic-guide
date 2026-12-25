@@ -9,7 +9,7 @@
 | 层 | 做什么 | 频率 |
 |---|---|---|
 | 本机自检 | `scripts/node-check.sh`：服务、监听、证书权限、BBR、资源、出口、订阅、错误日志 | 改动后必跑；平时每周 |
-| 外部巡检脚本 | 从另一台机器测三入口建连延迟、SSH 可达、订阅 HTTP 状态，结果落日志 | 每 2 分钟 |
+| 外部巡检脚本 | 从另一台机器测三入口建连延迟、SSH 可达、订阅 HTTP 状态，结果落日志（**设计要求，本仓未提供现成脚本**，需自写或用现成监控） | 每 2 分钟 |
 | 趋势与告警 | 延迟保留 7 天曲线；状态翻转（正常→故障、故障→恢复）才发告警，不刷屏 | 持续 |
 
 要点：
@@ -39,7 +39,7 @@
 
 触发：怀疑泄露、共享成员退出、订阅链接外传、每 6–12 个月例行。
 
-1. 生成新凭据：Hysteria2/Trojan 各 `openssl rand -hex 16`，VLESS 换新 UUID，三者互不相关（独立凭据的意义就在这里：只轮换泄露的那一个）。
+1. 生成新凭据：Hysteria2/Trojan/混淆（obfs）各 `openssl rand -hex 16`，VLESS 换新 UUID，四者互不相关（独立凭据的意义就在这里：只轮换泄露的那一个；混淆密码泄露同样要换，别漏）。也可 `ROTATE=1 bash scripts/deploy.sh <PUBLIC_IP>` 一次全轮换（会断开全部已接入客户端，须同步更新）。
 2. 改服务端配置 → 重启对应服务 → 更新订阅模板/客户端配置 → 实测。
 3. 订阅 token 泄露时按 subscription.md 第四节换 token 并逐个更新客户端地址。
 4. SSH 密钥泄露：删专用用户公钥即可撤销，不影响其他登录方式——这正是专用可撤销用户的价值。
@@ -52,28 +52,44 @@
 /etc/hysteria/  /etc/sing-box/        # 协议配置与证书
 /etc/systemd/system/hysteria-server.service
 /etc/systemd/system/sing-box-trojan.service
-/etc/ssh/sshd_config.d/99-hardening.conf
+/etc/ssh/sshd_config.d/00-hardening.conf
 订阅服务目录（如 /opt/sub/，含流量状态）
 ```
 
-打包加密后存到本地，不要只留在服务器上（机器被回收就全没）。迁移到新机：装系统 → 主机加固 → 解包覆盖 → 改防火墙 → 客户端换 IP/订阅地址 → 全项验收。证书一并迁移可免客户端改 `skip-cert-verify` 相关设置。
+打包加密后存到本地，不要只留在服务器上（机器被回收就全没）。备份含明文密码与私钥，**必须加密再离开服务器**，例如（任选其一，口令单独保管、不要和备份放一起）：
+
+```bash
+tar czf - /etc/hysteria /etc/sing-box /etc/systemd/system/hysteria-server.service \
+  /etc/systemd/system/sing-box-trojan.service /etc/ssh/sshd_config.d/00-hardening.conf \
+  | age -p -o node-backup-$(date +%F).tar.gz.age        # 或 gpg -c -o node-backup-$(date +%F).tar.gz.gpg
+```
+
+恢复前先在测试目录解开核对文件清单，再覆盖到生产路径。迁移到新机：装系统 → 主机加固 → 解包覆盖 → 改防火墙 → 客户端换 IP/订阅地址 → 全项验收。证书一并迁移可免客户端改 `skip-cert-verify` 相关设置。
 
 ## 六、卸载
 
 ```bash
-systemctl disable --now hysteria-server sing-box-trojan
-rm -f /etc/systemd/system/hysteria-server.service /etc/systemd/system/sing-box-trojan.service
+systemctl disable --now hysteria-server sing-box-trojan sub-server derper 2>/dev/null
+rm -f /etc/systemd/system/hysteria-server.service /etc/systemd/system/sing-box-trojan.service \
+      /etc/systemd/system/sub-server.service /etc/systemd/system/derper.service
 systemctl daemon-reload
-rm -rf /etc/hysteria /etc/sing-box /usr/local/bin/hysteria /usr/local/bin/sing-box
-userdel hysteria; userdel singbox
-# 云控制台防火墙删 TCP443/8443、UDP443 规则；订阅服务与 token 一并下线
+rm -rf /etc/hysteria /etc/sing-box /opt/sub /usr/local/bin/hysteria /usr/local/bin/sing-box /usr/local/bin/derper
+rm -f /root/node-credentials.txt
+rm -rf /root/node-backup-*          # 历史备份含凭据，卸载时一并清
+rm -f /etc/sysctl.d/99-bbr.conf /etc/sysctl.d/99-udp-buffer.conf /etc/modules-load.d/bbr.conf
+# sshd 加固与自动更新是主机级设置：确认不再需要后再删，不要顺手删掉把自己锁在门外
+# rm -f /etc/ssh/sshd_config.d/00-hardening.conf && systemctl reload ssh
+# DERP 证书与 DNS token 文件（见 derp.md）按其存放路径手动删；tailscale 本体按需 tailscale down 后卸载
+userdel hysteria; userdel singbox; userdel subserver 2>/dev/null; userdel derper 2>/dev/null
+# 云控制台防火墙删 TCP443/8443、UDP443（及订阅 TCP80、DERP TCP3443/UDP3478）规则
+# 订阅 token 随 /opt/sub 删除而失效；已分发的订阅链接与客户端节点手动删
 ```
 
 卸载后确认 `ss -tulnp` 无残留监听，客户端删掉对应节点与订阅，避免流量误走死节点。
 
 ## 七、月度清单（贴墙版）
 
-- [ ] `node-check.sh` 全绿
+- [ ] `node-check.sh` 无 FAIL 项（WARN 逐条看过）
 - [ ] 流量用量与到期日看一眼
 - [ ] 备份包拉回本地一份
 - [ ] 巡检告警通道发一条测试，确认真收到（接口返回成功 ≠ 人收到）

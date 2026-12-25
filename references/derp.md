@@ -22,22 +22,71 @@
 
 1. 给子域名（如 `derp.<你的域名>`）加 A 记录指向服务器，**DNS only，不要开 CDN 代理**（橙云会挡 DERP 协议）。
 2. 证书用 DNS-01 挑战签发（不需要占用 80/443）：certbot + DNS 服务商插件，API token 只给该域名 DNS 编辑权限、存服务器 root-only 文件（600），不要经过聊天/工单传递。
-3. 配置自动续期，续期后 deploy hook 把证书复制成 derper manual 模式要求的文件名并重启 derper。证书过期 = 中继下线，这一步不能省。
+3. derper manual 模式要求证书目录里文件名恰为 `<主机名>.crt` 与 `<主机名>.key`（如 `derp.<你的域名>.crt` / `.key`），certbot 的 `fullchain.pem`/`privkey.pem` 不能直接用。配置自动续期，续期后 deploy hook 复制成上述文件名（私钥 600、属主 derper 用户）并重启 derper。证书过期 = 中继下线，这一步不能省：
+
+```bash
+# /etc/letsencrypt/renewal-hooks/deploy/derper.sh（chmod +x）
+#!/bin/sh
+install -o derper -g derper -m 644 /etc/letsencrypt/live/derp.<你的域名>/fullchain.pem /etc/derper/derp.<你的域名>.crt
+install -o derper -g derper -m 600 /etc/letsencrypt/live/derp.<你的域名>/privkey.pem  /etc/derper/derp.<你的域名>.key
+systemctl restart derper
+```
 
 ## 四、安装与服务
 
 ```bash
-# tailscale 官方 apt 源安装（Debian），derper 用同版本官方方式构建
-# 版本对齐是硬要求：derper -version 必须与 tailscaled version 一致
-tailscale version; derper -version
+# 1) tailscale 本体：按官方 apt 源安装（Debian），装完先入网（见下）
+#    官方说明：https://tailscale.com/download/linux
+systemctl enable --now tailscaled
+tailscale up            # 输出登录 URL，由账号本人点开批准这台设备入网
+tailscale version       # 记下版本号，derper 必须同版本
+
+# 2) derper 没有现成 apt 包，用 Go 按 tailscaled 的版本构建（需先装 Go 工具链，
+#    版本要求随 tailscale 版本走，构建报错先升级 Go；构建在 root 下做、产物装到 /usr/local/bin）
+TSVER=$(tailscale version | head -n 1)
+GOFLAGS=-buildvcs=false go install "tailscale.com/cmd/derper@v${TSVER}"
+install -m 755 "$(go env GOPATH)/bin/derper" /usr/local/bin/derper
+derper -version         # 必须与 tailscale version 一致，不一致不要上线
+
+# 3) 专用用户与目录（证书目录只给 derper 读）
+useradd -r -s /usr/sbin/nologin derper 2>/dev/null || true
+install -d -o derper -g derper -m 700 /etc/derper /var/lib/derper
 ```
 
-derper 以专用系统用户 + 沙箱运行（同 deploy.md 降权口径），关键参数：
+systemd 单元 `/etc/systemd/system/derper.service`：
 
+```ini
+[Unit]
+Description=Tailscale DERP relay (self-hosted)
+Wants=network-online.target tailscaled.service
+After=network-online.target tailscaled.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/derper -c /var/lib/derper/derper.key -hostname=derp.<你的域名> -certmode=manual -certdir=/etc/derper -a=:3443 -http-port=-1 -stun -stun-port=3478 -verify-clients
+User=derper
+Group=derper
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadOnlyPaths=/etc/derper
+ReadWritePaths=/var/lib/derper
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
 ```
--hostname=derp.<你的域名> -certmode=manual -certdir=<证书目录>
--a=:3443 -http-port=-1 -stun -stun-port=3478 -verify-clients
+
+```bash
+systemctl daemon-reload && systemctl enable --now derper
+systemctl is-active derper && ss -tulnp | grep -E ':(3443|3478)\s'
 ```
+
+> **非 root 跑 derper 的 socket 权限**：`--verify-clients` 要连本机 tailscaled 的本地 socket 校验客户端。derper 以专用用户运行时若日志报连不上 tailscaled，先确认 tailscaled 已入网，再检查 socket 权限（`ls -l /run/tailscale/tailscaled.sock`）；不要图省事把 derper 改回 root 裸跑，也不要去掉 `--verify-clients`。不同 tailscale 版本的 socket 权限口径可能变化，以本机日志为准。
 
 > **坑**：derper 默认还要监听 HTTP 80，会与订阅服务冲突。必须显式 `-http-port=-1` 关掉。
 
@@ -45,7 +94,13 @@ derper 以专用系统用户 + 沙箱运行（同 deploy.md 降权口径），�
 
 ## 五、ACL 与 derpMap
 
-1. **可见性**：derper 靠本机 tailscaled 的 netmap 校验客户端。你的设备之间默认可见；带 tag 的受限设备（如只允许访问某台机器 SSH 的 Agent 节点）需要补一条 ACL，让它对 DERP 主机可见（只开 tcp:3443 即可），否则它连不上自建中继。
+1. **可见性**：derper 靠本机 tailscaled 的 netmap 校验客户端。你的设备之间默认可见；带 tag 的受限设备（如只允许访问某台机器 SSH 的 Agent 节点）需要补一条 ACL，让它对 DERP 主机可见（只开 tcp:3443 即可），否则它连不上自建中继。示例（把 tag 与主机名换成你的；新版后台用 `grants`，旧版 `acls` 字段名不同，以后台编辑器校验为准）：
+
+```json
+"grants": [
+  { "src": ["tag:agent"], "dst": ["<DERP 主机在 tailnet 里的名字>"], "ip": ["tcp:3443"] }
+]
+```
 2. **derpMap**：在 Tailscale 管理后台 Access controls 的 JSON 里加自定义区域（ID 用 900–999），保留默认区域兜底：
 
 ```json

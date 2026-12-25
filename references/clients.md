@@ -1,6 +1,6 @@
 # 客户端选择与配置
 
-> 只推用户当前设备需要的，不要一次列四个。下载页给 GitHub releases，用户自己选最新版。
+> 只推用户当前设备需要的，不要一次列四个。下载页给 GitHub releases，用户自己选最新版。价格与版本口径核对日期 2026-12-25，以各官网/App Store 为准。
 
 ## 一、速选
 
@@ -9,10 +9,12 @@
 | Windows | Clash Verge Rev | FlClash / v2rayN |
 | macOS | Clash Verge Rev | FlClash / Hiddify |
 | Android | FlClash | Hiddify |
-| iPhone / iPad | Shadowrocket（付费 $2.99） | Hiddify / sing-box |
+| iPhone / iPad | Shadowrocket（付费，2026-12-25 口径 $2.99，以 App Store 为准） | Hiddify / sing-box |
 | 新手、只想点两下 | Hiddify | FlClash |
 
-## 二、四个客户端详解
+## 二、四个客户端详解（桌面/Android）
+
+速选表里 iOS 首选 Shadowrocket 不在本节详解内，其导入方式见第五节「iOS 用 Shadowrocket」；本节四款为 Windows/macOS/Android 常用客户端。
 
 ### 1. Clash Verge Rev
 
@@ -23,12 +25,12 @@
 
 **必做**：
 
-1. **Windows 必须以管理员身份运行**。否则启动报 `failed to persist singleton instance record: current-user file DACL is not protected`。可永久提权：
+1. **Windows 若启动报 DACL 错误，再以管理员身份运行**（部分机器/版本触发，非所有安装必需；没报此错不要默认提权）。报错形如 `failed to persist singleton instance record: current-user file DACL is not protected`。可永久提权：
    ```powershell
    Set-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\AppCompatFlags\Layers" `
      -Name "<安装路径>\clash-verge.exe" -Value "~ RUNASADMIN"
    ```
-   提权状态下**不要开开机自启**（自启不会提权，必然失败）。
+   仅在确需提权时才做永久提权；提权状态下**不要开开机自启**（自启不会提权，必然失败）。
 2. 系统代理开关有一定概率被重置为关，重启后检查：`ProxyEnable = 1` 才算开。
 3. 强杀进程后若提示"已有实例"，先删 `%APPDATA%\io.github.clash-verge-rev.clash-verge-rev\singleton-instance.lock` 再启动。
 
@@ -106,4 +108,5 @@ warp=off
   hysteria2://<HY_PASSWORD>@<SERVER_IP>:443?sni=www.bing.com&insecure=1&obfs=salamander&obfs-password=<OBFS_PASSWORD>#<地区>-自建-443
   ```
 
+  注意三条链接跳过证书校验的参数名不一致（Trojan/VLESS 用 `allowInsecure=1`、Hysteria2 用 `insecure=1`，是不同协议/客户端的惯例差异）：导入后务必在目标客户端实测该参数是否被识别，未识别时在节点设置里手动打开「跳过证书校验」，不要假设链接参数一定生效。
   分享链接含明文凭据，只发给自己设备，不要发群聊/公开渠道。

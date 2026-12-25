@@ -35,3 +35,28 @@ desktop.ini
 node-card*
 subscription*.yaml
 client-*.yaml
+
+# SSH 私钥与云厂商凭据文件
+id_rsa*
+id_ed25519*
+id_ecdsa*
+id_dsa*
+cloudflare.ini
+*.ini.local
+authorized_keys
+
+# 订阅服务运行时（含节点密码与流量状态，绝不入库）
+traffic.json
+subscription-server.py
+sub-server.py
+/opt-sub/
+node-credentials*
+
+# 填了真实值的客户端配置（模板 scripts/client.yaml 除外）
+*client*.yaml
+*client*.yml
+!scripts/client.yaml
+
+# 根目录散落的订阅/节点 yaml（多为 <token>.yaml 含凭据）
+/*.yaml
+/*.yml

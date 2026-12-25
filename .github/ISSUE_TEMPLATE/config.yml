@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全问题（私密报告）
+    url: https://github.com/Jasper916/agent-magic-guide/security/policy
+    about: 凭据泄露、配置暴露等安全问题走私密渠道，不要开公开 issue。
